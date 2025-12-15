@@ -2,6 +2,7 @@ import os
 os.environ["SM_FRAMEWORK"] = "tf.keras"
 
 from flask import Flask, request, jsonify, render_template, send_file
+from flask_cors import CORS
 import numpy as np
 from PIL import Image
 import base64
@@ -11,37 +12,128 @@ import tempfile
 import shutil
 import uuid
 import segmentation_models as sm
+import torch
+import torch.nn as nn
+import cv2
 
 app = Flask(__name__)
+CORS(app)
 app.secret_key = os.environ.get("SESSION_SECRET", "dev-secret-key")
 
 MODEL_PATH = 'submission_model.h5'
+TUMOR_MODEL_PATH = 'best_unet_model.pth'
 IMG_SIZE = (128, 128)
+TUMOR_IMG_SIZE = 256
 BACKBONE = 'mobilenetv2'
 ALLOWED_IMAGE_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff'}
+DEVICE = 'cuda' if torch.cuda.is_available() else 'cpu'
 
-model = None
+water_model = None
 preprocess_input = None
+tumor_model = None
 
-def load_model():
-    global model, preprocess_input
-    if model is None:
+class DoubleConv(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.double_conv = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+    
+    def forward(self, x):
+        return self.double_conv(x)
+
+class UNet(nn.Module):
+    def __init__(self, in_channels=1, out_channels=1):
+        super().__init__()
+        
+        self.enc1 = DoubleConv(in_channels, 64)
+        self.pool1 = nn.MaxPool2d(2)
+        self.enc2 = DoubleConv(64, 128)
+        self.pool2 = nn.MaxPool2d(2)
+        self.enc3 = DoubleConv(128, 256)
+        self.pool3 = nn.MaxPool2d(2)
+        self.enc4 = DoubleConv(256, 512)
+        self.pool4 = nn.MaxPool2d(2)
+        
+        self.bottleneck = DoubleConv(512, 1024)
+        
+        self.upconv4 = nn.ConvTranspose2d(1024, 512, kernel_size=2, stride=2)
+        self.dec4 = DoubleConv(1024, 512)
+        self.upconv3 = nn.ConvTranspose2d(512, 256, kernel_size=2, stride=2)
+        self.dec3 = DoubleConv(512, 256)
+        self.upconv2 = nn.ConvTranspose2d(256, 128, kernel_size=2, stride=2)
+        self.dec2 = DoubleConv(256, 128)
+        self.upconv1 = nn.ConvTranspose2d(128, 64, kernel_size=2, stride=2)
+        self.dec1 = DoubleConv(128, 64)
+        
+        self.out = nn.Conv2d(64, out_channels, kernel_size=1)
+    
+    def forward(self, x):
+        enc1 = self.enc1(x)
+        enc2 = self.enc2(self.pool1(enc1))
+        enc3 = self.enc3(self.pool2(enc2))
+        enc4 = self.enc4(self.pool3(enc3))
+        
+        bottleneck = self.bottleneck(self.pool4(enc4))
+        
+        dec4 = self.upconv4(bottleneck)
+        dec4 = torch.cat([dec4, enc4], dim=1)
+        dec4 = self.dec4(dec4)
+        
+        dec3 = self.upconv3(dec4)
+        dec3 = torch.cat([dec3, enc3], dim=1)
+        dec3 = self.dec3(dec3)
+        
+        dec2 = self.upconv2(dec3)
+        dec2 = torch.cat([dec2, enc2], dim=1)
+        dec2 = self.dec2(dec2)
+        
+        dec1 = self.upconv1(dec2)
+        dec1 = torch.cat([dec1, enc1], dim=1)
+        dec1 = self.dec1(dec1)
+        
+        return torch.sigmoid(self.out(dec1))
+
+def load_water_model():
+    global water_model, preprocess_input
+    if water_model is None:
         preprocess_input = sm.get_preprocessing(BACKBONE)
         if os.path.exists(MODEL_PATH):
             try:
-                model = sm.Unet(BACKBONE, encoder_weights=None, input_shape=(128, 128, 3), classes=1)
-                model.load_weights(MODEL_PATH)
-                print(f"Model loaded successfully from {MODEL_PATH}")
+                water_model = sm.Unet(BACKBONE, encoder_weights=None, input_shape=(128, 128, 3), classes=1)
+                water_model.load_weights(MODEL_PATH)
+                print(f"Water model loaded successfully from {MODEL_PATH}")
             except Exception as e:
-                print(f"Error loading model: {e}")
-                model = sm.Unet(BACKBONE, encoder_weights='imagenet', input_shape=(128, 128, 3), classes=1)
-                print("Using default model with ImageNet weights")
+                print(f"Error loading water model: {e}")
+                water_model = sm.Unet(BACKBONE, encoder_weights='imagenet', input_shape=(128, 128, 3), classes=1)
+                print("Using default water model with ImageNet weights")
         else:
-            model = sm.Unet(BACKBONE, encoder_weights='imagenet', input_shape=(128, 128, 3), classes=1)
-            print(f"Model file {MODEL_PATH} not found. Using default model with ImageNet weights")
-    return model, preprocess_input
+            water_model = sm.Unet(BACKBONE, encoder_weights='imagenet', input_shape=(128, 128, 3), classes=1)
+            print(f"Model file {MODEL_PATH} not found. Using default water model with ImageNet weights")
+    return water_model, preprocess_input
 
-def process_single_image(img, current_model, preprocess):
+def load_tumor_model():
+    global tumor_model
+    if tumor_model is None:
+        tumor_model = UNet(in_channels=1, out_channels=1).to(DEVICE)
+        if os.path.exists(TUMOR_MODEL_PATH):
+            try:
+                tumor_model.load_state_dict(torch.load(TUMOR_MODEL_PATH, map_location=DEVICE))
+                print(f"Tumor model loaded successfully from {TUMOR_MODEL_PATH}")
+            except Exception as e:
+                print(f"Error loading tumor model: {e}")
+                print("Using untrained tumor model")
+        else:
+            print(f"Tumor model file {TUMOR_MODEL_PATH} not found. Using untrained model")
+        tumor_model.eval()
+    return tumor_model
+
+def process_water_image(img, current_model, preprocess):
     if img.mode != 'RGB':
         img = img.convert('RGB')
     
@@ -55,6 +147,58 @@ def process_single_image(img, current_model, preprocess):
     mask_binary = (mask > 0.5).astype(np.uint8) * 255
     
     return Image.fromarray(mask_binary, mode='L')
+
+def preprocess_tumor_image(image_bytes):
+    nparr = np.frombuffer(image_bytes, np.uint8)
+    img = cv2.imdecode(nparr, cv2.IMREAD_GRAYSCALE)
+    
+    if img is None:
+        raise ValueError("Invalid image")
+    
+    original_size = img.shape
+    original_img = img.copy()
+    
+    img = cv2.resize(img, (TUMOR_IMG_SIZE, TUMOR_IMG_SIZE))
+    img = img.astype(np.float32) / 255.0
+    img_tensor = torch.from_numpy(img).unsqueeze(0).unsqueeze(0).float()
+    
+    return img_tensor, original_img, original_size
+
+def postprocess_tumor_prediction(pred, original_size):
+    pred = pred.squeeze().cpu().numpy()
+    pred = (pred > 0.5).astype(np.uint8) * 255
+    pred = cv2.resize(pred, (original_size[1], original_size[0]))
+    return pred
+
+def calculate_tumor_metrics(pred):
+    tumor_pixels = np.sum(pred > 127)
+    total_pixels = pred.size
+    tumor_percentage = (tumor_pixels / total_pixels) * 100
+    
+    contours, _ = cv2.findContours(pred, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    
+    num_regions = len(contours)
+    max_area = max([cv2.contourArea(c) for c in contours]) if contours else 0
+    
+    return {
+        'tumor_pixels': int(tumor_pixels),
+        'total_pixels': int(total_pixels),
+        'tumor_percentage': round(tumor_percentage, 2),
+        'num_regions': num_regions,
+        'max_tumor_area': int(max_area)
+    }
+
+def create_tumor_overlay(original, mask):
+    if len(original.shape) == 2:
+        original_rgb = cv2.cvtColor(original, cv2.COLOR_GRAY2RGB)
+    else:
+        original_rgb = original.copy()
+    
+    overlay = original_rgb.copy()
+    overlay[mask > 127] = [255, 0, 0]
+    
+    result = cv2.addWeighted(original_rgb, 0.7, overlay, 0.3, 0)
+    return result
 
 def is_image_file(filename):
     if '.' not in filename:
@@ -80,12 +224,12 @@ def predict():
         return jsonify({'error': 'Invalid file type. Please upload an image file.'}), 400
     
     try:
-        current_model, preprocess = load_model()
+        current_model, preprocess = load_water_model()
         
         img_bytes = file.read()
         img = Image.open(io.BytesIO(img_bytes))
         
-        mask_image = process_single_image(img, current_model, preprocess)
+        mask_image = process_water_image(img, current_model, preprocess)
         
         buffer = io.BytesIO()
         mask_image.save(buffer, format='PNG')
@@ -102,6 +246,55 @@ def predict():
         print(f"Prediction error: {str(e)}")
         return jsonify({'error': f'Error processing image: {str(e)}'}), 500
 
+@app.route('/predict_tumor', methods=['POST'])
+def predict_tumor():
+    if 'image' not in request.files:
+        return jsonify({'error': 'No image file provided'}), 400
+    
+    file = request.files['image']
+    
+    if file.filename == '':
+        return jsonify({'error': 'No image selected'}), 400
+    
+    if not is_image_file(file.filename):
+        return jsonify({'error': 'Invalid file type. Please upload an image file.'}), 400
+    
+    try:
+        model = load_tumor_model()
+        
+        image_bytes = file.read()
+        
+        img_tensor, original_img, original_size = preprocess_tumor_image(image_bytes)
+        
+        with torch.no_grad():
+            img_tensor = img_tensor.to(DEVICE)
+            prediction = model(img_tensor)
+        
+        pred_mask = postprocess_tumor_prediction(prediction, original_size)
+        
+        metrics = calculate_tumor_metrics(pred_mask)
+        
+        overlay = create_tumor_overlay(original_img, pred_mask)
+        
+        def img_to_base64(img):
+            _, buffer = cv2.imencode('.png', img)
+            return base64.b64encode(buffer).decode('utf-8')
+        
+        response = {
+            'success': True,
+            'original_image': img_to_base64(original_img),
+            'mask': img_to_base64(pred_mask),
+            'overlay': img_to_base64(overlay),
+            'metrics': metrics,
+            'tumor_detected': metrics['tumor_percentage'] > 1.0
+        }
+        
+        return jsonify(response)
+    
+    except Exception as e:
+        print(f"Tumor prediction error: {str(e)}")
+        return jsonify({'error': f'Error processing image: {str(e)}'}), 500
+
 @app.route('/process_bulk', methods=['POST'])
 def process_bulk():
     files = request.files.getlist('files')
@@ -111,7 +304,7 @@ def process_bulk():
     
     temp_dir = None
     try:
-        current_model, preprocess = load_model()
+        current_model, preprocess = load_water_model()
         
         temp_dir = tempfile.mkdtemp(prefix='waterai_')
         input_dir = os.path.join(temp_dir, 'input')
@@ -159,7 +352,7 @@ def process_bulk():
         for img_path in image_files:
             try:
                 img = Image.open(img_path)
-                mask_image = process_single_image(img, current_model, preprocess)
+                mask_image = process_water_image(img, current_model, preprocess)
                 
                 base_name = os.path.splitext(os.path.basename(img_path))[0]
                 output_filename = f"{base_name}_mask.png"
@@ -199,10 +392,17 @@ def process_bulk():
 
 @app.route('/health')
 def health():
-    return jsonify({'status': 'healthy', 'model_loaded': model is not None})
+    return jsonify({
+        'status': 'healthy',
+        'water_model_loaded': water_model is not None,
+        'tumor_model_loaded': tumor_model is not None,
+        'device': DEVICE
+    })
 
 if __name__ == '__main__':
     print("Loading water detection model...")
-    load_model()
+    load_water_model()
+    print("Loading tumor segmentation model...")
+    load_tumor_model()
     print("Starting Flask server...")
     app.run(host='0.0.0.0', port=5000, debug=False)
