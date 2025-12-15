@@ -377,6 +377,11 @@ body {
     font-weight: 700;
 }
 
+.metric-card.highlight {
+    background: rgba(100, 255, 218, 0.1);
+    border-color: var(--accent-cyan);
+}
+
 .tumor-alert {
     margin-top: 20px;
 }

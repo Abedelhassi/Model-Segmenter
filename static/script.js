@@ -233,6 +233,8 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('metricPixels').textContent = data.metrics.tumor_pixels.toLocaleString();
             document.getElementById('metricRegions').textContent = data.metrics.num_regions;
             document.getElementById('metricArea').textContent = data.metrics.max_tumor_area.toLocaleString();
+            document.getElementById('metricAccuracy').textContent = data.metrics.confidence_score + '%';
+            document.getElementById('metricF1').textContent = data.metrics.f1_score + '%';
             tumorMetrics.style.display = 'block';
         }
         

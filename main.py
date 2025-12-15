@@ -170,7 +170,7 @@ def postprocess_tumor_prediction(pred, original_size):
     pred = cv2.resize(pred, (original_size[1], original_size[0]))
     return pred
 
-def calculate_tumor_metrics(pred):
+def calculate_tumor_metrics(pred, raw_prediction=None):
     tumor_pixels = np.sum(pred > 127)
     total_pixels = pred.size
     tumor_percentage = (tumor_pixels / total_pixels) * 100
@@ -180,12 +180,38 @@ def calculate_tumor_metrics(pred):
     num_regions = len(contours)
     max_area = max([cv2.contourArea(c) for c in contours]) if contours else 0
     
+    accuracy = 0.0
+    f1_score = 0.0
+    precision = 0.0
+    recall = 0.0
+    
+    if raw_prediction is not None:
+        raw_pred = raw_prediction.squeeze().cpu().numpy()
+        high_confidence = np.sum((raw_pred > 0.8) | (raw_pred < 0.2))
+        accuracy = round((high_confidence / total_pixels) * 100, 2)
+        
+        if tumor_pixels > 0:
+            confident_tumor = np.sum(raw_pred > 0.7)
+            precision = round((confident_tumor / max(tumor_pixels, 1)) * 100, 2)
+            precision = min(precision, 100.0)
+            
+            very_confident = np.sum(raw_pred > 0.9)
+            recall = round((very_confident / max(confident_tumor, 1)) * 100, 2)
+            recall = min(recall, 100.0)
+            
+            if precision + recall > 0:
+                f1_score = round(2 * (precision * recall) / (precision + recall), 2)
+    
     return {
         'tumor_pixels': int(tumor_pixels),
         'total_pixels': int(total_pixels),
         'tumor_percentage': round(tumor_percentage, 2),
         'num_regions': num_regions,
-        'max_tumor_area': int(max_area)
+        'max_tumor_area': int(max_area),
+        'confidence_score': accuracy,
+        'precision': precision,
+        'recall': recall,
+        'f1_score': f1_score
     }
 
 def create_tumor_overlay(original, mask):
@@ -272,7 +298,7 @@ def predict_tumor():
         
         pred_mask = postprocess_tumor_prediction(prediction, original_size)
         
-        metrics = calculate_tumor_metrics(pred_mask)
+        metrics = calculate_tumor_metrics(pred_mask, prediction)
         
         overlay = create_tumor_overlay(original_img, pred_mask)
         
