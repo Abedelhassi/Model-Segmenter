@@ -12,8 +12,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const bulkUploadZone = document.getElementById('bulkUploadZone');
     const bulkFileInput = document.getElementById('bulkFileInput');
     const bulkInfo = document.getElementById('bulkInfo');
-    const bulkFileName = document.getElementById('bulkFileName');
-    const removeBulkFile = document.getElementById('removeBulkFile');
+    const filesList = document.getElementById('filesList');
+    const clearFilesBtn = document.getElementById('clearFilesBtn');
     const bulkAnalyzeBtn = document.getElementById('bulkAnalyzeBtn');
     const bulkProgress = document.getElementById('bulkProgress');
     const bulkResult = document.getElementById('bulkResult');
@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const navLinks = document.querySelector('.nav-links');
 
     let selectedFile = null;
-    let selectedBulkFile = null;
+    let selectedBulkFiles = [];
 
     mobileMenuBtn.addEventListener('click', function() {
         navLinks.classList.toggle('active');
@@ -141,44 +141,93 @@ document.addEventListener('DOMContentLoaded', function() {
         e.preventDefault();
         bulkUploadZone.classList.remove('dragover');
         if (e.dataTransfer.files.length > 0) {
-            handleBulkFile(e.dataTransfer.files[0]);
+            handleBulkFiles(e.dataTransfer.files);
         }
     });
 
     bulkFileInput.addEventListener('change', () => {
         if (bulkFileInput.files.length > 0) {
-            handleBulkFile(bulkFileInput.files[0]);
+            handleBulkFiles(bulkFileInput.files);
         }
     });
 
-    function handleBulkFile(file) {
-        if (!file.name.toLowerCase().endsWith('.zip')) {
-            showError(bulkErrorMessage, 'Please upload a ZIP file.');
+    function isValidFile(file) {
+        const isImage = file.type.startsWith('image/');
+        const isZip = file.name.toLowerCase().endsWith('.zip');
+        return isImage || isZip;
+    }
+
+    function handleBulkFiles(files) {
+        hideError(bulkErrorMessage);
+        
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            if (isValidFile(file)) {
+                const exists = selectedBulkFiles.some(f => f.name === file.name && f.size === file.size);
+                if (!exists) {
+                    selectedBulkFiles.push(file);
+                }
+            }
+        }
+
+        if (selectedBulkFiles.length === 0) {
+            showError(bulkErrorMessage, 'Please upload valid image files or ZIP files.');
             return;
         }
 
-        selectedBulkFile = file;
-        hideError(bulkErrorMessage);
-        
-        bulkFileName.textContent = file.name;
+        updateFilesList();
         bulkUploadZone.style.display = 'none';
         bulkInfo.style.display = 'block';
         bulkResult.style.display = 'none';
         bulkAnalyzeBtn.disabled = false;
     }
 
-    removeBulkFile.addEventListener('click', () => {
-        selectedBulkFile = null;
+    function updateFilesList() {
+        filesList.innerHTML = '';
+        
+        selectedBulkFiles.forEach((file, index) => {
+            const tag = document.createElement('div');
+            tag.className = 'file-tag';
+            
+            const icon = file.name.toLowerCase().endsWith('.zip') ? '&#128230;' : '&#128444;';
+            
+            tag.innerHTML = `
+                <span class="file-icon">${icon}</span>
+                <span class="file-name">${file.name}</span>
+                <button class="remove-file" data-index="${index}">&times;</button>
+            `;
+            
+            filesList.appendChild(tag);
+        });
+
+        filesList.querySelectorAll('.remove-file').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const index = parseInt(e.target.dataset.index);
+                selectedBulkFiles.splice(index, 1);
+                
+                if (selectedBulkFiles.length === 0) {
+                    clearAllFiles();
+                } else {
+                    updateFilesList();
+                }
+            });
+        });
+    }
+
+    function clearAllFiles() {
+        selectedBulkFiles = [];
         bulkFileInput.value = '';
         bulkUploadZone.style.display = 'block';
         bulkInfo.style.display = 'none';
         bulkAnalyzeBtn.disabled = true;
         bulkResult.style.display = 'none';
         hideError(bulkErrorMessage);
-    });
+    }
+
+    clearFilesBtn.addEventListener('click', clearAllFiles);
 
     bulkAnalyzeBtn.addEventListener('click', async () => {
-        if (!selectedBulkFile) return;
+        if (selectedBulkFiles.length === 0) return;
 
         const btnText = bulkAnalyzeBtn.querySelector('.btn-text');
         const btnLoader = bulkAnalyzeBtn.querySelector('.btn-loader');
@@ -191,7 +240,9 @@ document.addEventListener('DOMContentLoaded', function() {
         hideError(bulkErrorMessage);
 
         const formData = new FormData();
-        formData.append('zipfile', selectedBulkFile);
+        selectedBulkFiles.forEach(file => {
+            formData.append('files', file);
+        });
 
         try {
             const response = await fetch('/process_bulk', {
@@ -204,12 +255,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 const url = window.URL.createObjectURL(blob);
                 
                 downloadBtn.href = url;
-                bulkResultMessage.textContent = 'Your segmentation masks are ready for download.';
+                bulkResultMessage.textContent = `Successfully processed ${selectedBulkFiles.length} file(s). Your segmentation masks are ready for download.`;
                 bulkResult.style.display = 'block';
                 bulkProgress.style.display = 'none';
             } else {
                 const data = await response.json();
-                showError(bulkErrorMessage, data.error || 'Error processing ZIP file.');
+                showError(bulkErrorMessage, data.error || 'Error processing files.');
                 bulkProgress.style.display = 'none';
             }
         } catch (error) {

@@ -141,18 +141,15 @@
             <div class="bulk-container">
                 <div class="bulk-upload-zone" id="bulkUploadZone">
                     <div class="upload-icon">&#128230;</div>
-                    <h3>Upload ZIP File</h3>
-                    <p>Contains multiple satellite images</p>
-                    <span class="file-types">Accepts: .zip files only</span>
-                    <input type="file" id="bulkFileInput" accept=".zip" hidden>
+                    <h3>Upload Multiple Files</h3>
+                    <p>Select images or ZIP files containing images</p>
+                    <span class="file-types">Accepts: Images (PNG, JPG, TIFF, etc.) and ZIP files</span>
+                    <input type="file" id="bulkFileInput" accept="image/*,.zip" multiple hidden>
                 </div>
 
                 <div class="bulk-info" id="bulkInfo" style="display: none;">
-                    <div class="file-selected">
-                        <span class="file-icon">&#128230;</span>
-                        <span class="file-name" id="bulkFileName"></span>
-                        <button class="remove-file" id="removeBulkFile">&times;</button>
-                    </div>
+                    <div class="files-list" id="filesList"></div>
+                    <button class="clear-files-btn" id="clearFilesBtn">Clear All Files</button>
                 </div>
 
                 <button class="analyze-button bulk-analyze" id="bulkAnalyzeBtn" disabled>

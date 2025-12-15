@@ -104,46 +104,54 @@ def predict():
 
 @app.route('/process_bulk', methods=['POST'])
 def process_bulk():
-    if 'zipfile' not in request.files:
-        return jsonify({'error': 'No ZIP file provided'}), 400
+    files = request.files.getlist('files')
     
-    file = request.files['zipfile']
-    
-    if file.filename == '':
-        return jsonify({'error': 'No file selected'}), 400
-    
-    if not file.filename.lower().endswith('.zip'):
-        return jsonify({'error': 'Please upload a ZIP file'}), 400
+    if not files or all(f.filename == '' for f in files):
+        return jsonify({'error': 'No files provided'}), 400
     
     temp_dir = None
     try:
         current_model, preprocess = load_model()
         
         temp_dir = tempfile.mkdtemp(prefix='waterai_')
-        extract_dir = os.path.join(temp_dir, 'input')
+        input_dir = os.path.join(temp_dir, 'input')
         output_dir = os.path.join(temp_dir, 'output')
-        os.makedirs(extract_dir)
+        os.makedirs(input_dir)
         os.makedirs(output_dir)
         
-        zip_path = os.path.join(temp_dir, 'upload.zip')
-        file.save(zip_path)
-        
-        with zipfile.ZipFile(zip_path, 'r') as zip_ref:
-            for member in zip_ref.namelist():
-                member_path = os.path.normpath(os.path.join(extract_dir, member))
-                if not member_path.startswith(os.path.normpath(extract_dir) + os.sep) and member_path != os.path.normpath(extract_dir):
-                    return jsonify({'error': 'Invalid ZIP file: contains unsafe paths'}), 400
-            zip_ref.extractall(extract_dir)
+        for file in files:
+            if file.filename == '':
+                continue
+                
+            filename = file.filename.lower()
+            
+            if filename.endswith('.zip'):
+                zip_path = os.path.join(temp_dir, f'upload_{uuid.uuid4().hex[:8]}.zip')
+                file.save(zip_path)
+                
+                try:
+                    with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+                        for member in zip_ref.namelist():
+                            member_path = os.path.normpath(os.path.join(input_dir, member))
+                            if not member_path.startswith(os.path.normpath(input_dir) + os.sep) and member_path != os.path.normpath(input_dir):
+                                continue
+                        zip_ref.extractall(input_dir)
+                except zipfile.BadZipFile:
+                    continue
+            elif is_image_file(file.filename):
+                safe_filename = f"{uuid.uuid4().hex[:8]}_{os.path.basename(file.filename)}"
+                file_path = os.path.join(input_dir, safe_filename)
+                file.save(file_path)
         
         image_files = []
-        for root, dirs, files in os.walk(extract_dir):
+        for root, dirs, files_list in os.walk(input_dir):
             dirs[:] = [d for d in dirs if not d.startswith('__')]
-            for filename in files:
+            for filename in files_list:
                 if is_image_file(filename) and not filename.startswith('.'):
                     image_files.append(os.path.join(root, filename))
         
         if not image_files:
-            return jsonify({'error': 'No valid image files found in the ZIP'}), 400
+            return jsonify({'error': 'No valid image files found'}), 400
         
         processed_count = 0
         errors = []
@@ -153,8 +161,7 @@ def process_bulk():
                 img = Image.open(img_path)
                 mask_image = process_single_image(img, current_model, preprocess)
                 
-                rel_path = os.path.relpath(img_path, extract_dir)
-                base_name = os.path.splitext(os.path.basename(rel_path))[0]
+                base_name = os.path.splitext(os.path.basename(img_path))[0]
                 output_filename = f"{base_name}_mask.png"
                 
                 output_path = os.path.join(output_dir, output_filename)
@@ -180,11 +187,9 @@ def process_bulk():
             download_name='segmentation_results.zip'
         )
         
-    except zipfile.BadZipFile:
-        return jsonify({'error': 'Invalid or corrupted ZIP file'}), 400
     except Exception as e:
         print(f"Bulk processing error: {str(e)}")
-        return jsonify({'error': f'Error processing ZIP file: {str(e)}'}), 500
+        return jsonify({'error': f'Error processing files: {str(e)}'}), 500
     finally:
         if temp_dir and os.path.exists(temp_dir):
             try:

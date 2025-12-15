@@ -479,36 +479,60 @@ body {
     margin-bottom: 20px;
 }
 
-.file-selected {
+.files-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 15px;
+}
+
+.file-tag {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 15px;
-    padding: 15px 25px;
+    gap: 8px;
+    padding: 8px 15px;
     background: rgba(100, 255, 218, 0.1);
-    border-radius: 10px;
+    border-radius: 20px;
     border: 1px solid rgba(100, 255, 218, 0.3);
-}
-
-.file-icon {
-    font-size: 1.5rem;
-}
-
-.file-name {
     color: var(--white);
-    font-weight: 500;
+    font-size: 0.9rem;
 }
 
-.remove-file {
+.file-tag .file-icon {
+    font-size: 1rem;
+}
+
+.file-tag .remove-file {
     background: none;
     border: none;
     color: var(--text-secondary);
-    font-size: 1.5rem;
+    font-size: 1.2rem;
     cursor: pointer;
     transition: color 0.3s;
+    padding: 0;
+    line-height: 1;
 }
 
-.remove-file:hover {
+.file-tag .remove-file:hover {
+    color: #ff6b6b;
+}
+
+.clear-files-btn {
+    display: block;
+    margin: 0 auto;
+    padding: 10px 25px;
+    background: transparent;
+    border: 1px solid var(--text-secondary);
+    color: var(--text-secondary);
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.3s;
+    font-size: 0.9rem;
+}
+
+.clear-files-btn:hover {
+    border-color: #ff6b6b;
     color: #ff6b6b;
 }
 
