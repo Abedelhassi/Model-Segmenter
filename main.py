@@ -129,6 +129,10 @@ def process_bulk():
         file.save(zip_path)
         
         with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+            for member in zip_ref.namelist():
+                member_path = os.path.normpath(os.path.join(extract_dir, member))
+                if not member_path.startswith(os.path.normpath(extract_dir) + os.sep) and member_path != os.path.normpath(extract_dir):
+                    return jsonify({'error': 'Invalid ZIP file: contains unsafe paths'}), 400
             zip_ref.extractall(extract_dir)
         
         image_files = []
