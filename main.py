@@ -4,7 +4,6 @@ os.environ["SM_FRAMEWORK"] = "tf.keras"
 from flask import Flask, request, jsonify, render_template
 import numpy as np
 from PIL import Image
-import cv2
 import base64
 import io
 import segmentation_models as sm
@@ -51,10 +50,10 @@ def predict():
     if file.filename == '':
         return jsonify({'error': 'No image selected'}), 400
     
-    allowed_extensions = {'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'}
+    allowed_extensions = {'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff'}
     file_ext = file.filename.rsplit('.', 1)[-1].lower() if '.' in file.filename else ''
     if file_ext not in allowed_extensions:
-        return jsonify({'error': 'Invalid file type. Please upload an image (PNG, JPG, JPEG, GIF, BMP, WEBP)'}), 400
+        return jsonify({'error': 'Invalid file type. Please upload an image file.'}), 400
     
     try:
         current_model, preprocess = load_model()
@@ -66,15 +65,11 @@ def predict():
             img = img.convert('RGB')
         
         img_resized = img.resize(IMG_SIZE, Image.Resampling.LANCZOS)
-        
         img_array = np.array(img_resized)
-        
         img_preprocessed = preprocess(img_array)
-        
         img_batch = np.expand_dims(img_preprocessed, axis=0)
         
         prediction = current_model.predict(img_batch, verbose=0)
-        
         mask = prediction[0, :, :, 0]
         
         mask_binary = (mask > 0.5).astype(np.uint8) * 255
@@ -89,7 +84,7 @@ def predict():
         return jsonify({
             'success': True,
             'mask': mask_base64,
-            'message': 'Segmentation completed successfully'
+            'message': 'Water detection completed successfully'
         })
         
     except Exception as e:
@@ -101,7 +96,7 @@ def health():
     return jsonify({'status': 'healthy', 'model_loaded': model is not None})
 
 if __name__ == '__main__':
-    print("Loading segmentation model...")
+    print("Loading water detection model...")
     load_model()
     print("Starting Flask server...")
     app.run(host='0.0.0.0', port=5000, debug=False)
