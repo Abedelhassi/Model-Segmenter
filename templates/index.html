@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WaterAI - Satellite Water Detection</title>
+    <title>AI Medical & Satellite Imaging</title>
     <link rel="stylesheet" href="/static/style.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
@@ -11,8 +11,8 @@
     <nav class="navbar">
         <div class="nav-container">
             <a href="#" class="logo">
-                <span class="logo-icon">&#128754;</span>
-                <span class="logo-text">WaterAI</span>
+                <span class="logo-icon">&#129504;</span>
+                <span class="logo-text">AI Imaging</span>
             </a>
             <ul class="nav-links">
                 <li><a href="#home">Home</a></li>
@@ -31,9 +31,9 @@
 
     <section id="home" class="hero">
         <div class="hero-content">
-            <h1>AI for Water Resource Management</h1>
-            <p class="hero-subtitle">Detecting water bodies from space using Deep Learning</p>
-            <p class="hero-description">Our advanced U-Net neural network analyzes satellite imagery to accurately identify and map water resources, supporting environmental monitoring and sustainable development.</p>
+            <h1>AI-Powered Image Segmentation</h1>
+            <p class="hero-subtitle">Medical & Satellite Imaging Analysis</p>
+            <p class="hero-description">Our advanced deep learning models analyze both MRI brain scans for tumor detection and satellite imagery for water resource mapping. Switch between modes to experience the power of AI in different domains.</p>
             <a href="#demo" class="cta-button">Try it Now</a>
         </div>
         <div class="hero-visual">
@@ -49,27 +49,27 @@
             <h2 class="section-title">How It Works</h2>
             <div class="about-grid">
                 <div class="about-card">
-                    <div class="card-icon">&#128752;</div>
-                    <h3>Satellite Imagery</h3>
-                    <p>We utilize high-resolution satellite images capturing Earth's surface. These images contain spectral information that helps distinguish water from other terrain types.</p>
+                    <div class="card-icon">&#129504;</div>
+                    <h3>MRI Tumor Segmentation</h3>
+                    <p>Upload brain MRI scans to detect and segment tumors using our U-Net deep learning model. Get detailed metrics including tumor percentage, region count, and overlay visualization.</p>
                 </div>
                 <div class="about-card">
-                    <div class="card-icon">&#129504;</div>
-                    <h3>U-Net Architecture</h3>
-                    <p>Our model uses U-Net, a powerful deep learning architecture designed for image segmentation. It features an encoder-decoder structure with skip connections for precise boundary detection.</p>
+                    <div class="card-icon">&#128752;</div>
+                    <h3>Satellite Water Detection</h3>
+                    <p>Analyze satellite imagery to identify and map water bodies. Our model distinguishes water from land with high precision for environmental monitoring.</p>
                 </div>
                 <div class="about-card">
                     <div class="card-icon">&#127754;</div>
-                    <h3>Water Detection</h3>
-                    <p>The AI identifies water bodies pixel by pixel, creating a binary mask where white represents water and black represents land. This enables accurate water resource mapping.</p>
+                    <h3>U-Net Architecture</h3>
+                    <p>Both models use the powerful U-Net architecture with encoder-decoder structure and skip connections for precise boundary detection and accurate segmentation.</p>
                 </div>
             </div>
             <div class="tech-stack">
                 <h3>Powered By</h3>
                 <div class="tech-logos">
+                    <span class="tech-badge">PyTorch</span>
                     <span class="tech-badge">TensorFlow</span>
-                    <span class="tech-badge">Keras</span>
-                    <span class="tech-badge">MobileNetV2</span>
+                    <span class="tech-badge">U-Net</span>
                     <span class="tech-badge">Python</span>
                 </div>
             </div>
@@ -78,27 +78,38 @@
 
     <section id="demo" class="demo">
         <div class="container">
-            <h2 class="section-title">Single Image Analysis</h2>
-            <p class="section-subtitle">Upload a satellite image to detect water bodies</p>
+            <h2 class="section-title">Image Analysis</h2>
+            <p class="section-subtitle">Select a mode and upload an image to analyze</p>
+            
+            <div class="mode-selector">
+                <button class="mode-btn active" data-mode="tumor">
+                    <span class="mode-icon">&#129504;</span>
+                    <span>MRI Tumor Detection</span>
+                </button>
+                <button class="mode-btn" data-mode="water">
+                    <span class="mode-icon">&#127754;</span>
+                    <span>Satellite Water Detection</span>
+                </button>
+            </div>
             
             <div class="demo-container">
                 <div class="upload-zone" id="uploadZone">
                     <div class="upload-icon">&#128424;</div>
-                    <h3>Drag & Drop Image Here</h3>
+                    <h3 id="uploadTitle">Drag & Drop MRI Image Here</h3>
                     <p>or click to browse files</p>
                     <span class="file-types">Supports: PNG, JPG, TIFF</span>
                     <input type="file" id="fileInput" accept="image/*" hidden>
                 </div>
 
                 <div class="results-container" id="resultsContainer">
-                    <div class="image-comparison">
+                    <div class="image-comparison" id="waterResults">
                         <div class="image-box">
                             <h4>Input Source</h4>
                             <div class="image-placeholder" id="inputPlaceholder">
                                 <span>&#128444;</span>
                                 <p>No image uploaded</p>
                             </div>
-                            <img id="inputImage" alt="Input satellite image" style="display: none;">
+                            <img id="inputImage" alt="Input image" style="display: none;">
                         </div>
                         <div class="arrow-separator">&#10132;</div>
                         <div class="image-box">
@@ -107,7 +118,59 @@
                                 <span>&#127754;</span>
                                 <p>Awaiting analysis</p>
                             </div>
-                            <img id="outputImage" alt="Water detection result" style="display: none;">
+                            <img id="outputImage" alt="Detection result" style="display: none;">
+                        </div>
+                    </div>
+                    
+                    <div class="tumor-results" id="tumorResults" style="display: none;">
+                        <div class="tumor-grid">
+                            <div class="image-box">
+                                <h4>Original MRI</h4>
+                                <div class="image-placeholder" id="tumorInputPlaceholder">
+                                    <span>&#129504;</span>
+                                    <p>No image uploaded</p>
+                                </div>
+                                <img id="tumorOriginalImage" alt="Original MRI" style="display: none;">
+                            </div>
+                            <div class="image-box">
+                                <h4>Segmentation Mask</h4>
+                                <div class="image-placeholder" id="tumorMaskPlaceholder">
+                                    <span>&#127912;</span>
+                                    <p>Awaiting analysis</p>
+                                </div>
+                                <img id="tumorMaskImage" alt="Tumor mask" style="display: none;">
+                            </div>
+                            <div class="image-box">
+                                <h4>Overlay Result</h4>
+                                <div class="image-placeholder" id="tumorOverlayPlaceholder">
+                                    <span>&#128200;</span>
+                                    <p>Awaiting analysis</p>
+                                </div>
+                                <img id="tumorOverlayImage" alt="Overlay result" style="display: none;">
+                            </div>
+                        </div>
+                        
+                        <div class="tumor-metrics" id="tumorMetrics" style="display: none;">
+                            <h3>Analysis Metrics</h3>
+                            <div class="metrics-grid">
+                                <div class="metric-card">
+                                    <span class="metric-label">Tumor Percentage</span>
+                                    <span class="metric-value" id="metricPercentage">-</span>
+                                </div>
+                                <div class="metric-card">
+                                    <span class="metric-label">Tumor Pixels</span>
+                                    <span class="metric-value" id="metricPixels">-</span>
+                                </div>
+                                <div class="metric-card">
+                                    <span class="metric-label">Regions Detected</span>
+                                    <span class="metric-value" id="metricRegions">-</span>
+                                </div>
+                                <div class="metric-card">
+                                    <span class="metric-label">Max Area (px)</span>
+                                    <span class="metric-value" id="metricArea">-</span>
+                                </div>
+                            </div>
+                            <div class="tumor-alert" id="tumorAlert"></div>
                         </div>
                     </div>
                     
@@ -116,7 +179,7 @@
                         <span class="btn-loader" style="display: none;"></span>
                     </button>
                     
-                    <div class="legend">
+                    <div class="legend" id="waterLegend">
                         <div class="legend-item">
                             <span class="legend-color water"></span>
                             <span>Water (White)</span>
@@ -124,6 +187,17 @@
                         <div class="legend-item">
                             <span class="legend-color land"></span>
                             <span>Land (Black)</span>
+                        </div>
+                    </div>
+                    
+                    <div class="legend tumor-legend" id="tumorLegend" style="display: none;">
+                        <div class="legend-item">
+                            <span class="legend-color tumor"></span>
+                            <span>Tumor (Red overlay)</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-color normal"></span>
+                            <span>Normal tissue</span>
                         </div>
                     </div>
                 </div>
@@ -136,7 +210,7 @@
     <section id="bulk" class="bulk-section">
         <div class="container">
             <h2 class="section-title">Bulk Processing</h2>
-            <p class="section-subtitle">Process multiple satellite images at once</p>
+            <p class="section-subtitle">Process multiple satellite images at once (Water Detection mode)</p>
             
             <div class="bulk-container">
                 <div class="bulk-upload-zone" id="bulkUploadZone">
@@ -181,9 +255,9 @@
     <section id="contact" class="contact">
         <div class="container">
             <h2 class="section-title">Get In Touch</h2>
-            <p class="section-subtitle">Interested in using WaterAI for your projects?</p>
+            <p class="section-subtitle">Interested in using AI Imaging for your projects?</p>
             <div class="contact-info">
-                <p>This project demonstrates AI-powered water detection from satellite imagery using deep learning techniques.</p>
+                <p>This project demonstrates AI-powered image segmentation for medical imaging and satellite analysis using deep learning techniques.</p>
             </div>
         </div>
     </section>
@@ -192,8 +266,8 @@
         <div class="container">
             <div class="footer-content">
                 <div class="footer-logo">
-                    <span class="logo-icon">&#128754;</span>
-                    <span>WaterAI</span>
+                    <span class="logo-icon">&#129504;</span>
+                    <span>AI Imaging</span>
                 </div>
                 <p class="copyright">&copy; BBA AI Challenge 2025. All rights reserved.</p>
             </div>
@@ -203,7 +277,7 @@
     <div class="loading-overlay" id="loadingOverlay">
         <div class="loading-content">
             <div class="spinner"></div>
-            <p>Analyzing satellite imagery...</p>
+            <p id="loadingText">Analyzing image...</p>
         </div>
     </div>
 

@@ -8,6 +8,21 @@ document.addEventListener('DOMContentLoaded', function() {
     const analyzeBtn = document.getElementById('analyzeBtn');
     const errorMessage = document.getElementById('errorMessage');
     const loadingOverlay = document.getElementById('loadingOverlay');
+    const loadingText = document.getElementById('loadingText');
+    const uploadTitle = document.getElementById('uploadTitle');
+
+    const tumorResults = document.getElementById('tumorResults');
+    const waterResults = document.getElementById('waterResults');
+    const tumorOriginalImage = document.getElementById('tumorOriginalImage');
+    const tumorMaskImage = document.getElementById('tumorMaskImage');
+    const tumorOverlayImage = document.getElementById('tumorOverlayImage');
+    const tumorInputPlaceholder = document.getElementById('tumorInputPlaceholder');
+    const tumorMaskPlaceholder = document.getElementById('tumorMaskPlaceholder');
+    const tumorOverlayPlaceholder = document.getElementById('tumorOverlayPlaceholder');
+    const tumorMetrics = document.getElementById('tumorMetrics');
+    const tumorAlert = document.getElementById('tumorAlert');
+    const waterLegend = document.getElementById('waterLegend');
+    const tumorLegend = document.getElementById('tumorLegend');
 
     const bulkUploadZone = document.getElementById('bulkUploadZone');
     const bulkFileInput = document.getElementById('bulkFileInput');
@@ -23,9 +38,59 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const mobileMenuBtn = document.getElementById('mobileMenuBtn');
     const navLinks = document.querySelector('.nav-links');
+    const modeBtns = document.querySelectorAll('.mode-btn');
 
     let selectedFile = null;
     let selectedBulkFiles = [];
+    let currentMode = 'tumor';
+
+    modeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            modeBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            currentMode = btn.dataset.mode;
+            
+            if (currentMode === 'tumor') {
+                uploadTitle.textContent = 'Drag & Drop MRI Image Here';
+                loadingText.textContent = 'Analyzing MRI scan...';
+                waterResults.style.display = 'none';
+                tumorResults.style.display = 'block';
+                waterLegend.style.display = 'none';
+                tumorLegend.style.display = 'flex';
+            } else {
+                uploadTitle.textContent = 'Drag & Drop Satellite Image Here';
+                loadingText.textContent = 'Analyzing satellite imagery...';
+                waterResults.style.display = 'flex';
+                tumorResults.style.display = 'none';
+                waterLegend.style.display = 'flex';
+                tumorLegend.style.display = 'none';
+            }
+            
+            resetResults();
+        });
+    });
+
+    function resetResults() {
+        selectedFile = null;
+        analyzeBtn.disabled = true;
+        
+        inputImage.style.display = 'none';
+        inputPlaceholder.style.display = 'flex';
+        outputImage.style.display = 'none';
+        outputPlaceholder.style.display = 'flex';
+        outputPlaceholder.innerHTML = '<span>&#127754;</span><p>Awaiting analysis</p>';
+        
+        tumorOriginalImage.style.display = 'none';
+        tumorInputPlaceholder.style.display = 'flex';
+        tumorMaskImage.style.display = 'none';
+        tumorMaskPlaceholder.style.display = 'flex';
+        tumorOverlayImage.style.display = 'none';
+        tumorOverlayPlaceholder.style.display = 'flex';
+        tumorMetrics.style.display = 'none';
+        tumorAlert.innerHTML = '';
+        
+        hideError(errorMessage);
+    }
 
     mobileMenuBtn.addEventListener('click', function() {
         navLinks.classList.toggle('active');
@@ -73,13 +138,29 @@ document.addEventListener('DOMContentLoaded', function() {
         
         const reader = new FileReader();
         reader.onload = (e) => {
-            inputImage.src = e.target.result;
-            inputImage.style.display = 'block';
-            inputPlaceholder.style.display = 'none';
-            
-            outputImage.style.display = 'none';
-            outputPlaceholder.style.display = 'flex';
-            outputPlaceholder.innerHTML = '<span>&#127754;</span><p>Ready to analyze</p>';
+            if (currentMode === 'tumor') {
+                tumorOriginalImage.src = e.target.result;
+                tumorOriginalImage.style.display = 'block';
+                tumorInputPlaceholder.style.display = 'none';
+                
+                tumorMaskImage.style.display = 'none';
+                tumorMaskPlaceholder.style.display = 'flex';
+                tumorMaskPlaceholder.innerHTML = '<span>&#127912;</span><p>Ready to analyze</p>';
+                
+                tumorOverlayImage.style.display = 'none';
+                tumorOverlayPlaceholder.style.display = 'flex';
+                tumorOverlayPlaceholder.innerHTML = '<span>&#128200;</span><p>Ready to analyze</p>';
+                
+                tumorMetrics.style.display = 'none';
+            } else {
+                inputImage.src = e.target.result;
+                inputImage.style.display = 'block';
+                inputPlaceholder.style.display = 'none';
+                
+                outputImage.style.display = 'none';
+                outputPlaceholder.style.display = 'flex';
+                outputPlaceholder.innerHTML = '<span>&#127754;</span><p>Ready to analyze</p>';
+            }
         };
         reader.readAsDataURL(file);
 
@@ -100,8 +181,10 @@ document.addEventListener('DOMContentLoaded', function() {
         const formData = new FormData();
         formData.append('image', selectedFile);
 
+        const endpoint = currentMode === 'tumor' ? '/predict_tumor' : '/predict';
+
         try {
-            const response = await fetch('/predict', {
+            const response = await fetch(endpoint, {
                 method: 'POST',
                 body: formData
             });
@@ -110,10 +193,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (data.error) {
                 showError(errorMessage, data.error);
-            } else if (data.success && data.mask) {
-                outputImage.src = 'data:image/png;base64,' + data.mask;
-                outputImage.style.display = 'block';
-                outputPlaceholder.style.display = 'none';
+            } else if (data.success) {
+                if (currentMode === 'tumor') {
+                    displayTumorResults(data);
+                } else {
+                    outputImage.src = 'data:image/png;base64,' + data.mask;
+                    outputImage.style.display = 'block';
+                    outputPlaceholder.style.display = 'none';
+                }
             }
         } catch (error) {
             showError(errorMessage, 'Error connecting to server. Please try again.');
@@ -125,6 +212,36 @@ document.addEventListener('DOMContentLoaded', function() {
             loadingOverlay.classList.remove('visible');
         }
     });
+
+    function displayTumorResults(data) {
+        if (data.original_image) {
+            tumorOriginalImage.src = 'data:image/png;base64,' + data.original_image;
+            tumorOriginalImage.style.display = 'block';
+            tumorInputPlaceholder.style.display = 'none';
+        }
+        
+        tumorMaskImage.src = 'data:image/png;base64,' + data.mask;
+        tumorMaskImage.style.display = 'block';
+        tumorMaskPlaceholder.style.display = 'none';
+        
+        tumorOverlayImage.src = 'data:image/png;base64,' + data.overlay;
+        tumorOverlayImage.style.display = 'block';
+        tumorOverlayPlaceholder.style.display = 'none';
+        
+        if (data.metrics) {
+            document.getElementById('metricPercentage').textContent = data.metrics.tumor_percentage + '%';
+            document.getElementById('metricPixels').textContent = data.metrics.tumor_pixels.toLocaleString();
+            document.getElementById('metricRegions').textContent = data.metrics.num_regions;
+            document.getElementById('metricArea').textContent = data.metrics.max_tumor_area.toLocaleString();
+            tumorMetrics.style.display = 'block';
+        }
+        
+        if (data.tumor_detected) {
+            tumorAlert.innerHTML = '<div class="alert-warning">Potential tumor detected - Please consult a medical professional</div>';
+        } else {
+            tumorAlert.innerHTML = '<div class="alert-success">No significant tumor detected</div>';
+        }
+    }
 
     bulkUploadZone.addEventListener('click', () => bulkFileInput.click());
     
